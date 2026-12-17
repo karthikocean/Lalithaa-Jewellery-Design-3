@@ -245,7 +245,7 @@ function prepareProductRoot(root, glbPath) {
   root.scale.setScalar(scale)
   root.position.sub(center.multiplyScalar(scale))
 
-  const isGreenRing = glbPath.includes('product-glb-1')
+  const isGreenRing = glbPath.includes('product-glb-1') || glbPath.includes('product-glb-3')
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material]

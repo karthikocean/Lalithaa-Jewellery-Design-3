@@ -431,7 +431,7 @@ export default function VirtualTryOn({ initialProduct, onClose }) {
     setModelLoading(true)
     while (holder.children.length > 0) holder.remove(holder.children[0])
 
-    holder.rotation.y = activeProduct.glb.includes('product-glb-1') ? Math.PI / 2 : 0
+    holder.rotation.y = 0
 
     loadProductGltf(activeProduct.glb)
       .then((root) => {

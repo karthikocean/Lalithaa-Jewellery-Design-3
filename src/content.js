@@ -284,7 +284,7 @@ export const PRODUCTS = {
       net: "8.664 g",
       clarity: "VVS - EF",
       img: "products/product-360-1.png",
-      glb: "videos/product-glb-1.glb",
+      glb: "videos/product-glb-3.glb",
       metalInfo: {
         Purity: "75",
         "Metal Type": "Gold",
@@ -352,7 +352,7 @@ export const PRODUCTS = {
       net: "6.92 g",
       clarity: "VVS - EF",
       img: "products/product-360-3.png",
-      glb: "videos/product-glb-3.glb",
+      glb: "videos/product-glb-1.glb",
       metalInfo: {
         Purity: "75",
         "Metal Type": "Gold",
