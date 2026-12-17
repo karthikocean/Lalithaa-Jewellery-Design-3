@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Reveal from './Reveal.jsx'
 import Product360Viewer from './Product360Viewer.jsx'
+import VirtualTryOn from './VirtualTryOn.jsx'
 import { ABOUT, BRAND, CATEGORIES, CONTACT, PRODUCTS } from '../content.js'
 
 function RichText({ text }) {
@@ -134,16 +135,21 @@ export function CategoryBand() {
 function ProductModal({ product, onClose }) {
   const [zoom, setZoom] = useState(1)
   const [viewMode, setViewMode] = useState('photo')
+  const [tryOnOpen, setTryOnOpen] = useState(false)
 
   useEffect(() => {
     setZoom(1)
     setViewMode('photo')
+    setTryOnOpen(false)
+  }, [product])
+
+  useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !tryOnOpen) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [product, onClose])
+  }, [onClose, tryOnOpen])
 
   if (!product) return null
 
@@ -152,9 +158,11 @@ function ProductModal({ product, onClose }) {
     `${product.name} (${product.code}) — ${product.diamond}, ${product.clarity}`
   const inquiryHref = `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(inquiryText)}`
 
-  return createPortal(
-    <div className="pmodal" role="dialog" aria-modal="true" aria-labelledby="pmodal-title" onClick={onClose}>
-      <div className="pmodal__box" onClick={(e) => e.stopPropagation()}>
+  return (
+    <>
+      {createPortal(
+        <div className="pmodal" role="dialog" aria-modal="true" aria-labelledby="pmodal-title" onClick={onClose}>
+          <div className="pmodal__box" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="pmodal__close" onClick={onClose} aria-label="Close product details">
           ×
         </button>
@@ -179,6 +187,12 @@ function ProductModal({ product, onClose }) {
                 onClick={() => setViewMode('360')}
               >
                 360°
+              </button>
+              <button
+                type="button"
+                onClick={() => setTryOnOpen(true)}
+              >
+                Virtual Try-On
               </button>
             </div>
           )}
@@ -217,9 +231,16 @@ function ProductModal({ product, onClose }) {
             <h2 id="pmodal-title" className="pmodal__title">
               {product.name}
             </h2>
-            <a href={inquiryHref} target="_blank" rel="noopener noreferrer" className="btn btn--solid">
-              <span>Inquiry Now</span>
-            </a>
+            <div className="pmodal__actions">
+              <a href={inquiryHref} target="_blank" rel="noopener noreferrer" className="btn btn--solid">
+                <span>Inquiry Now</span>
+              </a>
+              {product.glb && (
+                <button type="button" className="btn" onClick={() => setTryOnOpen(true)}>
+                  <span>Virtual Try-On</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="pmodal__cols">
@@ -247,10 +268,18 @@ function ProductModal({ product, onClose }) {
               </dl>
             </div>
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+      {tryOnOpen && product.glb && (
+        <VirtualTryOn
+          initialProduct={product}
+          onClose={() => setTryOnOpen(false)}
+        />
+      )}
+    </>
   )
 }
 

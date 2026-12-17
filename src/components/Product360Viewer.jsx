@@ -199,7 +199,7 @@ function applyRealisticGreenDiamondShader(mat) {
   mat.needsUpdate = true
 }
 
-function setupProductScene(renderer) {
+export function setupProductScene(renderer) {
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.28
@@ -261,7 +261,7 @@ function prepareProductRoot(root, glbPath) {
 const gltfCache = new Map()
 const sharedLoader = new GLTFLoader()
 
-function loadProductGltf(glbPath) {
+export function loadProductGltf(glbPath) {
   if (gltfCache.has(glbPath)) return gltfCache.get(glbPath)
   const url = `${import.meta.env.BASE_URL}${glbPath}`
   const promise = new Promise((resolve, reject) => {
