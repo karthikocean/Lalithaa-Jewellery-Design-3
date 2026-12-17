@@ -353,27 +353,75 @@ function sampleColorTrack(stops, p, out) {
   return out.copy(last[1])
 }
 
-/** Split merged accent-diamond geometry into top halo (+Y), left shoulder (-X), and right shoulder (+X). */
+/**
+ * Split merged accent-diamond geometry by connected components (whole intact diamonds)
+ * into top-facing halo diamonds (`cy > 0.022`) and static gallery/shank diamonds (`cy <= 0.022`).
+ * Classifying per connected component guarantees no diamond is ever split in half.
+ */
 function splitAccentGeometry(geometry) {
   const nonIdx = geometry.index ? geometry.toNonIndexed() : geometry
   const pos = nonIdx.getAttribute('position')
-  const top = []
-  const left = []
-  const right = []
+  const vertCount = pos.count
+  const triCount = Math.floor(vertCount / 3)
 
-  for (let i = 0; i < pos.count; i += 3) {
-    const x0 = pos.getX(i), y0 = pos.getY(i), z0 = pos.getZ(i)
-    const x1 = pos.getX(i + 1), y1 = pos.getY(i + 1), z1 = pos.getZ(i + 1)
-    const x2 = pos.getX(i + 2), y2 = pos.getY(i + 2), z2 = pos.getZ(i + 2)
-    const cx = (x0 + x1 + x2) / 3
-    const cy = (y0 + y1 + y2) / 3
-    const target =
-      cy > 0.0185 && Math.abs(cx) < 0.0052
-        ? top
-        : cx < 0
-          ? left
-          : right
-    target.push(x0, y0, z0, x1, y1, z1, x2, y2, z2)
+  // Weld coincident vertices to identify each individual diamond component
+  const vMap = new Map()
+  const vId = new Int32Array(vertCount)
+  let nextV = 0
+  for (let i = 0; i < vertCount; i++) {
+    const key = `${pos.getX(i).toFixed(5)},${pos.getY(i).toFixed(5)},${pos.getZ(i).toFixed(5)}`
+    let id = vMap.get(key)
+    if (id === undefined) {
+      id = nextV++
+      vMap.set(key, id)
+    }
+    vId[i] = id
+  }
+
+  const parent = new Int32Array(nextV)
+  for (let i = 0; i < nextV; i++) parent[i] = i
+  const find = (x) => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]]
+      x = parent[x]
+    }
+    return x
+  }
+  const union = (a, b) => {
+    const ra = find(a)
+    const rb = find(b)
+    if (ra !== rb) parent[rb] = ra
+  }
+
+  for (let t = 0; t < triCount; t++) {
+    const i = t * 3
+    union(vId[i], vId[i + 1])
+    union(vId[i + 1], vId[i + 2])
+  }
+
+  // Compute centroid Y per connected diamond component
+  const compSumY = new Map()
+  const compCount = new Map()
+  for (let t = 0; t < triCount; t++) {
+    const i = t * 3
+    const root = find(vId[i])
+    const triY = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3
+    compSumY.set(root, (compSumY.get(root) || 0) + triY)
+    compCount.set(root, (compCount.get(root) || 0) + 1)
+  }
+
+  const top = []
+  const staticArr = []
+  for (let t = 0; t < triCount; t++) {
+    const i = t * 3
+    const root = find(vId[i])
+    const cy = compSumY.get(root) / compCount.get(root)
+    const target = cy > 0.022 ? top : staticArr
+    target.push(
+      pos.getX(i), pos.getY(i), pos.getZ(i),
+      pos.getX(i + 1), pos.getY(i + 1), pos.getZ(i + 1),
+      pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2),
+    )
   }
 
   const makeGeo = (arr) => {
@@ -385,8 +433,7 @@ function splitAccentGeometry(geometry) {
   if (nonIdx !== geometry) nonIdx.dispose()
   return {
     topGeo: makeGeo(top),
-    leftGeo: makeGeo(left),
-    rightGeo: makeGeo(right),
+    staticGeo: makeGeo(staticArr),
   }
 }
 
@@ -650,23 +697,55 @@ export default function HeroRings3D({
       side: THREE.DoubleSide,
     })
 
-    // ── Ring Pivot & CAD Part References ───────────────────────
+    // ── Stage Group (Ring + Diamond Box share X / Rotation frame) ──
+    const stageGroup = new THREE.Group()
+    stageGroup.position.set(0, -0.04, 0)
+    scene.add(stageGroup)
+
     const pivot = new THREE.Group()
-    pivot.position.set(0, -0.04, 0)
-    scene.add(pivot)
+    stageGroup.add(pivot)
+
+    const boxGroup = new THREE.Group()
+    boxGroup.visible = false
+    stageGroup.add(boxGroup)
 
     let centerDiamondMesh = null
     let centerBaseY = 0
     let accentTopMesh = null
     let accentTopBaseY = 0
-    let accentLeftMesh = null
-    let accentLeftBaseX = 0
-    let accentRightMesh = null
-    let accentRightBaseX = 0
+    let boxLidPivot = null
     const splitGeos = []
 
     const loader = new GLTFLoader()
     const modelUrl = `${import.meta.env.BASE_URL}videos/home-ring-1.glb`
+    const boxUrl = `${import.meta.env.BASE_URL}videos/Diamond-Box.glb`
+
+    loader.load(boxUrl, (gltf) => {
+      if (disposed) return
+      const boxRoot = gltf.scene
+      boxRoot.scale.setScalar(0.017)
+      boxRoot.traverse((obj) => {
+        if (obj.name === 'Box_Lid_Pivot') {
+          boxLidPivot = obj
+          boxLidPivot.rotation.x = -1.8326
+        }
+        if (obj.isMesh && obj.material) {
+          const mat = obj.material
+          if (mat.name === 'Navy_Velvet') {
+            // Preserve embedded #0A1D3E baseColorTexture, 512px normalMap, roughness 0.85, and KHR_materials_sheen
+            mat.color.setHex(0xffffff)
+            mat.roughness = 0.85
+            mat.envMapIntensity = 0.25
+          } else {
+            mat.envMapIntensity = 1.15
+          }
+          mat.needsUpdate = true
+          obj.castShadow = true
+          obj.receiveShadow = true
+        }
+      })
+      boxGroup.add(boxRoot)
+    })
 
     loader.load(
       modelUrl,
@@ -713,8 +792,8 @@ export default function HeroRings3D({
         })
 
         if (accentSrcObj && accentSrcObj.parent) {
-          const { topGeo, leftGeo, rightGeo } = splitAccentGeometry(accentSrcObj.geometry)
-          splitGeos.push(topGeo, leftGeo, rightGeo)
+          const { topGeo, staticGeo } = splitAccentGeometry(accentSrcObj.geometry)
+          splitGeos.push(topGeo, staticGeo)
 
           const makeAccentPart = (geo) => {
             const m = new THREE.Mesh(geo, backDiamondMat)
@@ -731,13 +810,10 @@ export default function HeroRings3D({
 
           accentTopMesh = makeAccentPart(topGeo)
           accentTopBaseY = accentTopMesh.position.y
-          accentLeftMesh = makeAccentPart(leftGeo)
-          accentLeftBaseX = accentLeftMesh.position.x
-          accentRightMesh = makeAccentPart(rightGeo)
-          accentRightBaseX = accentRightMesh.position.x
+          const accentStaticMesh = makeAccentPart(staticGeo)
 
           const parent = accentSrcObj.parent
-          parent.add(accentTopMesh, accentLeftMesh, accentRightMesh)
+          parent.add(accentTopMesh, accentStaticMesh)
           parent.remove(accentSrcObj)
         }
 
@@ -787,71 +863,95 @@ export default function HeroRings3D({
     }
     window.addEventListener('pointermove', onPointerMove, { passive: true })
 
-    // ── Explode -> Isolated Main Diamond Macro (2 Spins, 2 Colors) -> Settle before next section ──
+    // ── Explode -> Macro Diamond -> Settle into Diamond Box -> Box Closes before next section (0.75) ──
     const posXKeys = [
       [0.0, 0.0],
-      [0.18, 0.56],
-      [0.34, 0.32],
-      [0.54, -0.32],
-      [0.76, 0.52],
-      [0.94, 0.0],
+      [0.16, 0.56],
+      [0.30, 0.32],
+      [0.45, -0.32],
+      [0.58, 0.0],
       [1.0, 0.0],
     ]
     const liftKeys = [
       [0.0, 0.0],
       [0.05, 0.0],
-      [0.18, 0.0044],
-      [0.28, 0.0115],
-      [0.56, 0.0115],
-      [0.76, 0.0],
+      [0.16, 0.0044],
+      [0.24, 0.0115],
+      [0.46, 0.0115],
+      [0.58, 0.0],
       [1.0, 0.0],
     ]
     const accentLiftKeys = [
       [0.0, 0.0],
       [0.05, 0.0],
-      [0.18, 0.0044],
-      [0.28, 0.0],
+      [0.16, 0.0044],
+      [0.24, 0.0],
       [1.0, 0.0],
     ]
     const camYKeys = [
       [0.0, 0.02],
-      [0.18, 0.14],
-      [0.28, 1.04],
-      [0.56, 1.04],
-      [0.76, 0.02],
-      [1.0, 0.02],
+      [0.16, 0.14],
+      [0.24, 1.04],
+      [0.46, 1.04],
+      [0.60, 0.12],
+      [1.0, 0.12],
     ]
     const camZKeys = [
       [0.0, 4.15],
-      [0.18, 4.35],
-      [0.28, 1.75],
-      [0.56, 1.75],
-      [0.76, 4.15],
-      [1.0, 4.15],
+      [0.16, 4.35],
+      [0.24, 1.75],
+      [0.46, 1.75],
+      [0.60, 4.35],
+      [1.0, 4.35],
     ]
     const lookYKeys = [
       [0.0, -0.02],
-      [0.18, 0.06],
-      [0.28, 0.94],
-      [0.56, 0.94],
-      [0.76, -0.02],
-      [1.0, -0.02],
+      [0.16, 0.06],
+      [0.24, 0.94],
+      [0.46, 0.94],
+      [0.60, -0.12],
+      [1.0, -0.12],
     ]
     const rotXKeys = [
       [0.0, 0.36],
-      [0.18, 0.42],
-      [0.56, 0.42],
-      [0.76, 0.38],
-      [1.0, 0.38],
+      [0.16, 0.42],
+      [0.46, 0.42],
+      [0.60, 0.34],
+      [1.0, 0.34],
     ]
     // Two clean 360-degree spins during macro close-up (no shaking)
     const rotYKeys = [
       [0.0, -0.35],
-      [0.2, 0.0],
-      [0.38, Math.PI * 2],
-      [0.56, Math.PI * 4],
-      [0.76, Math.PI * 4 - 0.28],
-      [1.0, Math.PI * 4 - 0.28],
+      [0.18, 0.0],
+      [0.32, Math.PI * 2],
+      [0.46, Math.PI * 4],
+      [0.60, Math.PI * 4 - 0.32],
+      [1.0, Math.PI * 4 - 0.32],
+    ]
+    // Compact Diamond Box rises from bottom (0.48 -> 0.62), ring & box scaled down cleanly, lid closes (0.63 -> 0.75)
+    const boxYKeys = [
+      [0.0, -4.8],
+      [0.48, -4.8],
+      [0.62, -0.42],
+      [1.0, -0.42],
+    ]
+    const ringSettleYKeys = [
+      [0.0, 0.0],
+      [0.50, 0.0],
+      [0.63, -0.03],
+      [1.0, -0.03],
+    ]
+    const ringBoxScaleKeys = [
+      [0.0, 1.0],
+      [0.50, 1.0],
+      [0.63, 0.4],
+      [1.0, 0.4],
+    ]
+    const lidRotXKeys = [
+      [0.0, -1.8326],
+      [0.63, -1.8326],
+      [0.75, 0.0],
+      [1.0, 0.0],
     ]
 
     let smoothP = clamp(progressRef?.current ?? 0)
@@ -892,28 +992,31 @@ export default function HeroRings3D({
 
       const lift = sampleTrack(liftKeys, smoothP)
       const explodeEase = clamp(lift / 0.0115)
-      pivot.position.set(targetX, (mobile ? 0.02 : -0.04) - explodeEase * 0.18, 0)
-      pivot.scale.setScalar((mobile ? 0.82 : 1.0) * (0.88 + 0.12 * entryEase))
-      pivot.rotation.set(
+      stageGroup.position.set(targetX, (mobile ? 0.02 : -0.04) - explodeEase * 0.18, 0)
+      stageGroup.scale.setScalar((mobile ? 0.82 : 1.0) * (0.88 + 0.12 * entryEase))
+      stageGroup.rotation.set(
         sampleTrack(rotXKeys, smoothP) + pointer.cy * 0.03,
         sampleTrack(rotYKeys, smoothP) + pointer.cx * 0.05,
         0,
       )
 
-      // Accent diamonds open during initial explode, then return to settled before macro
-      // so only the main diamond settles during zoom-out (0.56 -> 0.76)
+      pivot.position.y = sampleTrack(ringSettleYKeys, smoothP)
+      pivot.scale.setScalar(sampleTrack(ringBoxScaleKeys, smoothP))
+
+      boxGroup.visible = smoothP >= 0.47
+      boxGroup.position.y = sampleTrack(boxYKeys, smoothP)
+      if (boxLidPivot) {
+        boxLidPivot.rotation.x = sampleTrack(lidRotXKeys, smoothP)
+      }
+
+      // Top-facing halo diamonds lift intact during initial explode, then return to settled before macro
+      // while gallery & side-band shank diamonds remain seated in the ring metal
       const accentLift = sampleTrack(accentLiftKeys, smoothP)
       if (centerDiamondMesh) {
         centerDiamondMesh.position.y = centerBaseY + lift
       }
       if (accentTopMesh) {
         accentTopMesh.position.y = accentTopBaseY + accentLift * 0.45
-      }
-      if (accentLeftMesh) {
-        accentLeftMesh.position.x = accentLeftBaseX - accentLift * 0.42
-      }
-      if (accentRightMesh) {
-        accentRightMesh.position.x = accentRightBaseX + accentLift * 0.42
       }
 
       const bladeX = lerp(-3.6, 3.6, smoothP) + pointer.cx * 0.85

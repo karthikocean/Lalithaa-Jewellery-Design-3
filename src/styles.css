@@ -599,6 +599,171 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .pmodal__info { display: flex; flex-direction: column; gap: 1.8rem; }
 .pmodal__header { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; padding-right: 2rem; }
+.pmodal__actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+
+/* ───────── Virtual AR Ring Try-On Studio ───────── */
+.vtryon {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #060609;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  color: var(--ink);
+}
+.vtryon__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem clamp(16px, 3vw, 36px);
+  border-bottom: 1px solid var(--line);
+  background: rgba(8, 8, 12, 0.92);
+}
+.vtryon__eyebrow {
+  display: block;
+  font-size: 0.62rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--gold-soft);
+}
+.vtryon__title {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 400;
+  font-size: clamp(1.15rem, 2vw, 1.55rem);
+  letter-spacing: 0.04em;
+  margin-top: 0.15rem;
+}
+.vtryon__top-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.vtryon__status {
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+}
+.vtryon__status.is-locked {
+  color: #7ee3a8;
+  border-color: rgba(126, 227, 168, 0.45);
+  background: rgba(14, 110, 62, 0.18);
+}
+.vtryon__close {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+.vtryon__close:hover { border-color: var(--gold-soft); color: var(--gold-soft); }
+.vtryon__stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #040406;
+}
+.vtryon__video,
+.vtryon__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.vtryon__video.is-mirrored { transform: scaleX(-1); }
+.vtryon__canvas { pointer-events: none; }
+.vtryon__paused,
+.vtryon__guide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  pointer-events: none;
+}
+.vtryon__paused { background: rgba(5, 5, 8, 0.85); pointer-events: auto; }
+.vtryon__guide { justify-content: flex-end; padding-bottom: 1.5rem; }
+.vtryon__guide span {
+  background: rgba(5, 5, 8, 0.78);
+  border: 1px solid var(--line);
+  padding: 0.55rem 1rem;
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  text-align: center;
+  max-width: 90%;
+}
+.vtryon__controls {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem clamp(16px, 3vw, 36px);
+  border-top: 1px solid var(--line);
+  background: rgba(8, 8, 12, 0.96);
+}
+.vtryon__sliders { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: center; }
+.vtryon__slider { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-dim); }
+.vtryon__stepper { display: flex; align-items: center; gap: 0.45rem; }
+.vtryon__stepper input { accent-color: var(--gold-soft); width: 120px; cursor: pointer; }
+.vtryon__step {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  color: var(--gold-soft);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.vtryon__step:hover { border-color: var(--gold-soft); background: rgba(212, 175, 110, 0.14); }
+.vtryon__actions { display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center; }
+.vtryon__btn {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 0.65rem 1rem;
+  cursor: pointer;
+}
+.vtryon__btn:hover:not(:disabled) { border-color: var(--gold-soft); color: var(--gold-soft); }
+.vtryon__btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.vtryon__preview {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  background: rgba(4, 4, 7, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.vtryon__preview-box {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 16px;
+  max-width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.vtryon__preview-box img { width: 100%; max-height: 70vh; object-fit: contain; display: block; }
+.vtryon__preview-actions { display: flex; justify-content: flex-end; gap: 0.75rem; }
 .pmodal__title {
   font-family: 'Cormorant Garamond', serif;
   font-weight: 300;
